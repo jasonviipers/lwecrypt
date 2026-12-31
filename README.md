@@ -156,9 +156,11 @@ Found a problem? Please [report it privately](https://github.com/jasonviipers/lw
 ```sh
 git clone https://github.com/jasonviipers/lwecrypt.git
 cd lwecrypt
-npm ci --ignore-scripts
-npm run check && npm test && npm run build
-npm run demo # a hacked signup page tries to read and fake medical records
+bun install --frozen-lockfile --ignore-scripts
+bun run check && bun run test && bun run build
+bun run demo # a hacked signup page tries to read and fake medical records
 ```
+
+You need [Bun](https://bun.com) to install the build tools and Node.js 26 to run the code. Use `bun run test`, not `bun test`: the tests run in Node.
 
 MIT license.
