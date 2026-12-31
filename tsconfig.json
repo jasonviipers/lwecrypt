@@ -4,5 +4,5 @@
     "strict": true, "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true,
     "rewriteRelativeImportExtensions": true, "skipLibCheck": true
   },
-  "include": ["src", "test"]
+  "include": ["src", "test", "example"]
 }

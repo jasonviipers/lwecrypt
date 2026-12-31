@@ -13,7 +13,7 @@ It does **not** invent a cipher. In 2026, AI found a serious attack on HAWK, a y
 | Key exchange | ML-KEM-1024 **and** P-384 | Unrelated maths problems: an attacker must break both |
 | Encryption | AES-256-GCM with a key commitment | A new key for every message |
 | Passwords | Argon2id: 256 MB per guess for sealed messages, 64 MB for login passwords | Makes mass guessing expensive |
-| Code | Two small files, no dependencies | Less room for the coding mistakes AI is good at finding |
+| Code | A few small files, no dependencies | Less room for the coding mistakes AI is good at finding |
 
 The key exchange follows [draft-irtf-cfrg-concrete-hybrid-kems-04](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-concrete-hybrid-kems-04). That's a draft, so it may change. The message format around it is lwecrypt's own.
 
@@ -48,6 +48,10 @@ await openWithPassword(backup, "a long password you remember")
 const stored = await hashPassword("login password")
 await verifyPassword("login password", stored) // true
 ```
+
+## The vault
+
+Declare which part of your app can lock or open each kind of data. A hacked signup page can save medical records but can't read them back. See [docs/vault.md](docs/vault.md), or run `npm run demo`.
 
 ## What it doesn't do
 
