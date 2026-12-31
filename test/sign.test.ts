@@ -35,7 +35,7 @@ test("other data, another context or another key is refused", () => {
 })
 
 test("breaking only one of the two signatures is not enough", () => {
-  const one = createSigningKeys(), two = createSigningKeys(), raw = (key: string) => Buffer.from(key.slice(key.lastIndexOf("-", 12) + 1), "base64url")
+  const one = createSigningKeys(), two = createSigningKeys(), raw = (key: string) => Buffer.from(key.replace(/^lwe2-[a-z]+-/, ""), "base64url")
   const victim = raw(one.verifyKey), message = Buffer.from("x"), good = signWith(raw(one.signKey), message, none), bad = signWith(raw(two.signKey), message, none)
   assert.equal(verifyWith(victim, message, good, none), true)
   assert.equal(verifyWith(victim, message, Buffer.concat([good.subarray(0, 4627), bad.subarray(4627)]), none), false)
