@@ -13,7 +13,7 @@ const attacks: Record<string, () => unknown> = {
   "Ask the vault to open it": () => (vault.use("signup", keyring) as any).open("medical", about, record),
   "Pretend to be the doctor": () => vault.use("doctor", keyring).open("medical", about, record),
   "Forge a doctor keyring": () => {
-    const forged = { part: "doctor", parts: ["doctor"], lock: {}, open: { medical: [stolen.lock.medical.replace("public", "secret")] } }
+    const forged = { part: "doctor", parts: ["doctor"], sign: "", lock: {}, open: { medical: { keys: [stolen.lock.medical.replace("public", "secret")], signers: ["lab", "signup"].map(part => ({ part, key: "", former: false })) } } }
     return vault.use("doctor", "lwe2-keyring-" + Buffer.from(JSON.stringify(forged)).toString("base64url")).open("medical", about, record)
   },
   "Search the public key for the secret": () => {

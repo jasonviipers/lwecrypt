@@ -1,10 +1,9 @@
 import { argon2, createCipheriv, createDecipheriv, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto"
 import { promisify } from "node:util"
+import { LwecryptError, bytes, read, write } from "./common.ts"
 import { CIPHERTEXT, PUBLIC_KEY, SEED, decaps, encaps, publicKeyOf } from "./kem.ts"
 
-export class LwecryptError extends Error {
-  override name = "LwecryptError"
-}
+export { LwecryptError }
 
 const SALT = 32, COMMITMENT = 32, TAG = 16
 const PUBLIC = "lwe2-public-", SECRET = "lwe2-secret-", BOX = "lwe2-box-", LOCKED = "lwe2-locked-"
@@ -105,17 +104,4 @@ function checkPassword(password: string, minimum: number): Buffer {
   return bytes(text)
 }
 
-function bytes(data: string | Uint8Array): Buffer {
-  if (typeof data !== "string") return Buffer.from(data.buffer, data.byteOffset, data.byteLength)
-  if (!data.isWellFormed()) throw new LwecryptError("Invalid text")
-  return Buffer.from(data)
-}
-
 const unpadded = (data: Buffer) => data.toString("base64").replaceAll("=", "")
-const write = (kind: string, data: Buffer) => kind + data.toString("base64url")
-
-function read(kind: string, text: string): Buffer | undefined {
-  if (!text.startsWith(kind)) return
-  const data = Buffer.from(text.slice(kind.length), "base64url")
-  return write(kind, data) === text ? data : undefined // Only one valid spelling.
-}

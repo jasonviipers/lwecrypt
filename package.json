@@ -1,8 +1,7 @@
 {
   "name": "lwecrypt",
   "version": "2.0.0-alpha.0",
-  "description": "Hybrid post-quantum encryption for Node.js with no dependencies. Experimental, not audited.",
-  "private": true,
+  "description": "Post-quantum encryption, signatures and per-service data permissions for Node.js, with no dependencies. Experimental, not audited.",
   "type": "module",
   "license": "MIT",
   "author": "Jason Michel YAWILHIT",
@@ -16,7 +15,12 @@
     "ml-kem",
     "hybrid",
     "lattice",
-    "argon2"
+    "argon2",
+    "ml-dsa",
+    "signature",
+    "cryptography",
+    "password-hashing",
+    "access-control"
   ],
   "engines": {
     "node": ">=26"
@@ -29,6 +33,10 @@
     "./vault": {
       "types": "./dist/vault.d.ts",
       "default": "./dist/vault.js"
+    },
+    "./sign": {
+      "types": "./dist/sign.d.ts",
+      "default": "./dist/sign.js"
     }
   },
   "files": [
@@ -38,7 +46,8 @@
     "check": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
     "build": "tsc -p tsconfig.build.json",
-    "demo": "node example/demo.ts"
+    "demo": "node example/demo.ts",
+    "prepublishOnly": "npm run check && npm test && npm run build"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
@@ -46,5 +55,7 @@
   },
   "bin": {
     "lwecrypt": "dist/cli.js"
-  }
+  },
+  "homepage": "https://github.com/jasonviipers/lwecrypt#readme",
+  "bugs": "https://github.com/jasonviipers/lwecrypt/issues"
 }

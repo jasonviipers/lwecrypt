@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test } from "node:test"
 import { inspect } from "node:util"
+import { open, seal } from "../src/index.ts"
 import { defineVault } from "../src/vault.ts"
 
 const vault = defineVault({
@@ -22,7 +23,7 @@ const refused = { name: "LwecryptError", message: "Cannot open" }
 test("one part locks and only the allowed parts open", () => {
   const rings = vault.makeKeyrings()
   const box = vault.use("signup", rings.get("signup")).lock("medical", "patient 42", "penicillin")
-  for (const part of ["doctor", "nurse"] as const) assert.equal(vault.use(part, rings.get(part)).open("medical", "patient 42", box).toString(), "penicillin")
+  for (const part of ["doctor", "nurse"] as const) assert.equal(vault.use(part, rings.get(part)).open("medical", "patient 42", box).data.toString(), "penicillin")
 })
 
 test("a part that only locks never receives a secret key", () => {
@@ -58,7 +59,7 @@ test("a record moved to another person or kind of data is refused", () => {
 test("a wrong, broken or too powerful keyring is refused", () => {
   const rings = vault.makeKeyrings(), signup = decode(rings.get("signup")!), doctor = decode(rings.get("doctor")!)
   assert.throws(() => vault.use("signup", rings.get("doctor")), /belongs to "doctor"/)
-  for (const bad of [undefined, "", "lwe2-keyring-", "lwe2-keyring-e30", encode(null), encode({ ...signup, open: [] }), encode({ ...doctor, open: { medical: [] } })])
+  for (const bad of [undefined, "", "lwe2-keyring-", "lwe2-keyring-e30", encode(null), encode({ ...signup, open: [] }), encode({ ...doctor, open: { medical: [] } }), encode({ ...doctor, open: { medical: { keys: [], signers: [] } } }), rings.get("signup") + "="])
     assert.throws(() => vault.use("signup", bad), /Missing or invalid keyring/)
   assert.throws(() => vault.use("signup", encode({ ...signup, open: doctor.open })), /doesn't match the rules/)
   assert.throws(() => vault.use("signup", encode({ ...signup, lock: {} })), /doesn't match the rules/)
@@ -76,17 +77,17 @@ test("removing a reader gives new data a new key, and old data still opens", () 
   const nurse = vault.use("nurse", before.get("nurse")), doctor = withoutNurse.use("doctor", after.get("doctor"))
   const old = vault.use("signup", before.get("signup")).lock("medical", "patient 42", "old")
   const fresh = withoutNurse.use("signup", after.get("signup")).lock("medical", "patient 42", "new")
-  assert.equal(doctor.open("medical", "patient 42", old).toString(), "old")
-  assert.equal(doctor.open("medical", "patient 42", fresh).toString(), "new")
+  assert.equal(doctor.open("medical", "patient 42", old).data.toString(), "old")
+  assert.equal(doctor.open("medical", "patient 42", fresh).data.toString(), "new")
   assert.throws(() => nurse.open("medical", "patient 42", fresh), refused)
-  assert.equal(after.get("accounting") !== undefined && decode(after.get("accounting")!).open.invoices[0], decode(before.get("accounting")!).open.invoices[0])
+  assert.equal(after.get("accounting") !== undefined && decode(after.get("accounting")!).open.invoices.keys[0], decode(before.get("accounting")!).open.invoices.keys[0])
   assert.equal(after.has("nurse"), false)
 })
 
 test("adding a reader keeps the keys", () => {
   const before = withoutNurse.makeKeyrings(), after = vault.makeKeyrings(before.values())
   const box = withoutNurse.use("signup", before.get("signup")).lock("medical", "patient 42", "x")
-  assert.equal(vault.use("nurse", after.get("nurse")).open("medical", "patient 42", box).toString(), "x")
+  assert.equal(vault.use("nurse", after.get("nurse")).open("medical", "patient 42", box).data.toString(), "x")
   assert.deepEqual([...vault.makeKeyrings(after.values())], [...after]) // Nothing changed, so nothing changes.
 })
 
@@ -104,7 +105,7 @@ test("changes that would lose data or hide a removed reader are refused", () => 
   assert.throws(() => withoutNurse.makeKeyrings(mixed.values()), /don't match each other/)
   const medicalOnly = defineVault({ medical: { lock: ["signup"], open: ["doctor", "nurse"] } })
   assert.throws(() => medicalOnly.makeKeyrings(before.values()), /"invoices" is gone/)
-  assert.deepEqual([...medicalOnly.makeKeyrings(before.values(), ["invoices"]).keys()], ["doctor", "nurse", "signup"])
+  assert.deepEqual([...medicalOnly.makeKeyrings(before.values(), { forget: ["invoices"] }).keys()], ["doctor", "nurse", "signup"])
 })
 
 test("bad rules are refused, and rules can't change later", () => {
@@ -117,15 +118,71 @@ test("bad rules are refused, and rules can't change later", () => {
   assert.doesNotMatch(fixed.table(), /intern/)
 })
 
+test("only a part that may lock can create a record, even with every other key", () => {
+  const rings = vault.makeKeyrings(), doctor = decode(rings.get("doctor")!), checkout = decode(rings.get("checkout")!), signup = decode(rings.get("signup")!)
+  assert.equal(doctor.sign, "") // The doctor has nothing to sign with.
+  const publicKey = signup.lock.medical, reader = vault.use("doctor", rings.get("doctor"))
+  // Without a signature
+  assert.throws(() => reader.open("medical", "patient 42", seal("fake", publicKey, "vault/medical/patient 42")), refused)
+  // Signed by a part that may lock other data only
+  const forged = encode({ ...signup, sign: checkout.sign })
+  assert.throws(() => reader.open("medical", "patient 42", vault.use("signup", forged).lock("medical", "patient 42", "fake")), refused)
+})
+
+test("a signature can't be moved to another person, kind of data or content", () => {
+  const rings = vault.makeKeyrings(), publicKey = decode(rings.get("signup")!).lock.medical, reader = vault.use("doctor", rings.get("doctor"))
+  const box = vault.use("signup", rings.get("signup")).lock("medical", "patient 42", "healthy")
+  const content = open(box, decode(rings.get("doctor")!).open.medical.keys[0], "vault/medical/patient 42")
+  const again = (data: Uint8Array, about: string) => reader.open("medical", about, seal(data, publicKey, `vault/medical/${about}`))
+  assert.equal(again(content, "patient 42").data.toString(), "healthy")
+  assert.throws(() => again(content, "patient 43"), refused)
+  assert.throws(() => again(Buffer.concat([content.subarray(0, 4741), Buffer.from("ill")]), "patient 42"), refused)
+  assert.throws(() => again(content.subarray(0, 100), "patient 42"), refused)
+})
+
+test("open tells who locked it, and marks keys that were removed", () => {
+  const two = defineVault({ medical: { lock: ["signup", "lab"], open: ["doctor"] } }), one = defineVault({ medical: { lock: ["lab"], open: ["doctor"] } })
+  const before = two.makeKeyrings(), signup = two.use("signup", before.get("signup")), box = signup.lock("medical", "patient 42", "x")
+  const { data: _, ...now } = two.use("doctor", before.get("doctor")).open("medical", "patient 42", box)
+  assert.deepEqual(now, { from: "signup", former: false })
+  const after = one.makeKeyrings(before.values()), doctor = one.use("doctor", after.get("doctor"))
+  assert.equal(doctor.open("medical", "patient 42", box).former, true)
+  assert.equal(doctor.open("medical", "patient 42", signup.lock("medical", "patient 42", "late")).former, true)
+  assert.equal(doctor.open("medical", "patient 42", one.use("lab", after.get("lab")).lock("medical", "patient 42", "x")).former, false)
+})
+
+test("renewing a hacked part replaces its keys and keeps old data", () => {
+  const before = vault.makeKeyrings(), after = vault.makeKeyrings(before.values(), { renew: ["signup", "nurse"] })
+  const stolenSignup = vault.use("signup", before.get("signup")), stolenNurse = vault.use("nurse", before.get("nurse")), doctor = vault.use("doctor", after.get("doctor"))
+  const old = stolenSignup.lock("medical", "patient 42", "old"), fresh = vault.use("signup", after.get("signup")).lock("medical", "patient 42", "new")
+  assert.deepEqual([doctor.open("medical", "patient 42", old).former, doctor.open("medical", "patient 42", fresh).former], [true, false])
+  assert.throws(() => stolenNurse.open("medical", "patient 42", fresh), refused)
+  // Also without the vault's own checks: the stolen key itself must be useless for new data.
+  const stolenKey = decode(before.get("nurse")!).open.medical.keys[0]
+  assert.ok(open(old, stolenKey, "vault/medical/patient 42"))
+  assert.throws(() => open(fresh, stolenKey, "vault/medical/patient 42"), refused)
+  assert.equal(after.get("checkout"), before.get("checkout"))
+  assert.throws(() => vault.makeKeyrings(before.values(), { renew: ["intern"] }), /no "intern" to renew/)
+  // The next change must not bring the stolen key back.
+  assert.equal(vault.use("doctor", vault.makeKeyrings(after.values()).get("doctor")).open("medical", "patient 42", old).former, true)
+})
+
+test("a keyring that hides or adds a signer is refused", () => {
+  const rings = vault.makeKeyrings(), doctor = decode(rings.get("doctor")!), extra = { part: "intern", key: "", former: false }
+  for (const signers of [[], [...doctor.open.medical.signers, extra]]) assert.throws(() => vault.use("doctor", encode({ ...doctor, open: { medical: { ...doctor.open.medical, signers } } })), /doesn't match the rules/)
+  const signup = decode(rings.get("signup")!)
+  assert.throws(() => vault.use("signup", encode({ ...signup, sign: "" })), /doesn't match the rules/)
+})
+
 test("the command shows the table, makes key files and never overwrites them", () => {
   const folder = mkdtempSync(join(tmpdir(), "lwecrypt-test-")), one = join(folder, "one"), two = join(folder, "two")
   const run = (...args: string[]) => spawnSync(process.execPath, ["src/cli.ts", ...args], { encoding: "utf8" })
   try {
-    assert.match(run("table", "example/vault.ts").stdout, /^medical +signup +doctor$/m)
+    assert.match(run("table", "example/vault.ts").stdout, /^medical +lab, signup +doctor$/m)
     const made = run("keys", "example/vault.ts", one)
     assert.equal(made.status, 0, made.stderr)
     assert.doesNotMatch(made.stdout, /lwe2-/)
-    assert.deepEqual(readdirSync(one).sort(), [".gitignore", "accounting.key", "checkout.key", "doctor.key", "signup.key"])
+    assert.deepEqual(readdirSync(one).sort(), [".gitignore", "accounting.key", "checkout.key", "doctor.key", "lab.key", "signup.key"])
     const doctor = readFileSync(join(one, "doctor.key"), "utf8")
     assert.equal(run("keys", "example/vault.ts", one).status, 1)
     assert.equal(run("keys", "example/vault.ts", two, one).status, 0)
@@ -141,5 +198,6 @@ test("a hacked signup page still can't read medical records", () => {
   const demo = spawnSync(process.execPath, ["example/demo.ts"], { encoding: "utf8" })
   assert.equal(demo.status, 0, demo.stderr)
   assert.equal(demo.stdout.match(/^blocked /gm)?.length, 5)
-  assert.match(demo.stdout, /The doctor opens it: Allergic to penicillin/)
+  assert.match(demo.stdout, /The doctor opens it: +"Allergic to penicillin", signed by signup/)
+  assert.match(demo.stdout, /The attacker fakes a lab result: "Not allergic to anything", signed by signup/)
 })

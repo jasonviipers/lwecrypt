@@ -21,5 +21,7 @@ try {
   const record = run("signup.ts", "signup")
   console.log(`\nSignup saves a record: ${record.slice(0, 50)}...`)
   console.log(`\nSignup is hacked, and the attacker has the record:\n${run("hacked-signup.ts", "signup", record, doctorFile)}`)
-  console.log(`\nThe doctor opens it: ${run("doctor.ts", "doctor", record)}`)
+  console.log(`\nThe doctor opens it:             ${run("doctor.ts", "doctor", record)}`)
+  console.log(`The doctor opens a lab result:   ${run("doctor.ts", "doctor", run("lab.ts", "lab"))}`)
+  console.log(`The attacker fakes a lab result: ${run("doctor.ts", "doctor", run("fake-lab.ts", "signup"))}`)
 } finally { rmSync(folder, { recursive: true }) }
