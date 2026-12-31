@@ -147,6 +147,10 @@ The two combinations follow draft standards: [hybrid KEMs, draft 04](https://dat
 - JavaScript can't promise to wipe secrets from memory.
 - Versions 0.x were different code. Their data can't be opened, and they shouldn't be used.
 
+## Security
+
+Found a problem? Please [report it privately](https://github.com/jasonviipers/lwecrypt/security/policy), not in a public issue.
+
 ## Develop
 
 ```sh

@@ -1,0 +1,31 @@
+# To release: set the version in package.json, merge to main, then push a tag such as v2.0.0-alpha.1.
+# GitHub uploads it to npm as "staged". It goes live only when a maintainer approves it on npm with 2FA.
+# npm trusts this file by its name (npm trust list lwecrypt), so there is no npm token to steal.
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: {}
+jobs:
+  stage:
+    if: github.repository == 'jasonviipers/lwecrypt'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # Proves to npm that this workflow built the package.
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - name: Check that the tag matches the version and is on main
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(node -p 'require("./package.json").version')"
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false # A poisoned cache could change a release.
+      - run: npm ci --ignore-scripts
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npm stage publish --ignore-scripts --access public --tag latest
