@@ -1,7 +1,2 @@
-pnpm-lock.yaml
-dist
-node_modules
-package-lock.json
-bun.lockb
-yarn.lock
-build
+dist/
+node_modules/

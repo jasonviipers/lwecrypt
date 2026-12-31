@@ -1,16 +1,8 @@
 {
-	"include": ["src"],
-	"exclude": ["**/*.test.ts"],
-	"compilerOptions": {
-		"target": "ESNext",
-		"module": "ESNext",
-		"lib": ["ESNext"],
-		"outDir": "dist",
-		"rootDir": "src",
-		"strict": true,
-		"esModuleInterop": true,
-		"declaration": true,
-		"skipLibCheck": true,
-		"moduleResolution": "node"
-	}
+  "compilerOptions": {
+    "target": "ES2024", "lib": ["ES2024"], "module": "NodeNext", "types": ["node"],
+    "strict": true, "noUncheckedIndexedAccess": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true,
+    "rewriteRelativeImportExtensions": true, "skipLibCheck": true
+  },
+  "include": ["src", "test"]
 }

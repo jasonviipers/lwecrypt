@@ -1,164 +1,50 @@
-Here’s an updated version of the `README.md` file for the `lwecrypt` library, reflecting the enhancements for enterprise-level usage:
+# lwecrypt
 
----
+Encryption for Node.js, designed for attackers who have AI today and may have quantum computers later.
 
-# `lwecrypt` (Beta)
+> **Experimental.** Nobody independent has reviewed this code. Don't protect real data with it yet.
 
-`lwecrypt` is a comprehensive encryption utility designed for robust data protection and integrity. It leverages advanced cryptographic techniques, including **AES encryption**, **Quantum Key Distribution (QKD) simulation**, **HMAC-based integrity checks**, and **post-quantum cryptography**. Built for enterprise-level usage, `lwecrypt` provides secure, scalable, and compliant encryption solutions for modern applications.
+## Idea
 
----
+It does **not** invent a cipher. In 2026, AI found a serious attack on HAWK, a young signature design that hadn't been adopted. The same research didn't break full AES. New designs are the easiest target, so lwecrypt combines studied ones:
 
-## 🚀 **Enterprise Features**
+| Layer | Choice | Why |
+|---|---|---|
+| Key exchange | ML-KEM-1024 **and** P-384 | Unrelated maths problems: an attacker must break both |
+| Encryption | AES-256-GCM with a key commitment | A new key for every message |
+| Passwords | Argon2id, 256 MB per guess | Makes mass guessing expensive |
+| Code | Two small files, no dependencies | Less room for the coding mistakes AI is good at finding |
 
-- **Post-Quantum Cryptography (PQC):**
-  - Support for post-quantum algorithms (e.g., CRYSTALS-Kyber, CRYSTALS-Dilithium) to future-proof your encryption against quantum computing threats.
-  - Hybrid encryption combining classical and post-quantum algorithms for backward compatibility.
+The key exchange follows [draft-irtf-cfrg-concrete-hybrid-kems-04](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-concrete-hybrid-kems-04). That's a draft, so it may change. The message format around it is lwecrypt's own.
 
-- **Hardware Security Module (HSM) Integration:**
-  - Seamless integration with HSMs via PKCS#11 for secure key storage and management.
-  - Abstraction layer for HSM operations, supporting multiple providers.
+## Use
 
-- **Enterprise-Grade Key Management:**
-  - Support for **Key Management Interoperability Protocol (KMIP)**.
-  - Separation of **Key Encryption Keys (KEKs)** and **Data Encryption Keys (DEKs)**.
-  - Automated key rotation, lifecycle management, and archival.
+Needs Node.js 26 or later. Bun doesn't work yet. Not published to npm: the old `lwecrypt` 0.3.0 there is different code, so don't use it.
 
-- **Distributed Key Management:**
-  - Integration with distributed key management systems (e.g., HashiCorp Vault, AWS KMS, Azure Key Vault).
-  - Caching mechanisms for high-performance key retrieval.
+```ts
+import { createKeys, seal, open, sealWithPassword, openWithPassword, hashPassword, verifyPassword } from "lwecrypt"
 
-- **Multi-Tenancy Support:**
-  - Isolated key management for multiple tenants (e.g., departments, customers).
-  - Tenant-specific encryption policies and access controls.
+const { publicKey, secretKey } = createKeys()
+const box = seal("Hello", publicKey, "invoice 42")
+open(box, secretKey, "invoice 42").toString() // "Hello"
 
-- **Audit Logging and Compliance:**
-  - Detailed audit logs for cryptographic operations (e.g., key generation, encryption, decryption).
-  - Compliance with **GDPR**, **HIPAA**, **PCI-DSS**, and **FIPS 140-2** standards.
+const backup = await sealWithPassword("Hello", "a long password you remember")
+await openWithPassword(backup, "a long password you remember")
 
-- **Secure Memory Handling:**
-  - Sensitive data stored in secure memory regions and wiped immediately after use.
-  - Protection against memory leaks and side-channel attacks.
-
----
-
-## 📦 **Installation**
-
-You can install `lwecrypt` using your preferred package manager:
-
-```sh
-npm install lwecrypt
-pnpm add lwecrypt
-yarn add lwecrypt
-bun add lwecrypt
+const stored = await hashPassword("login password")
+await verifyPassword("login password", stored) // true
 ```
 
----
+## What it doesn't do
 
-## 🛠️ **Usage Examples**
+- **Prove who sent a message.** Anyone with the public key can seal one. There are no signatures.
+- **Protect old messages if the secret key is stolen.** Whoever has it can open everything sealed for it.
+- **Save a weak password.** Length is checked, but "passwordpassword" passes. Use a password manager.
+- **Hide the length of a message**, or detect an old message sent again.
+- **Limit requests.** Password calls use 64 MB or 256 MB each, so limit how many run at once.
+- **Wipe secrets from memory.** JavaScript can't promise that.
+- **Read data made by lwecrypt 0.x or 1.x.**
 
-### Importing the Library
-```typescript
-import { generateSalt, deriveKey, encrypt, decrypt, QKD_Exchange } from "lwecrypt";
-```
+## Develop
 
-### Generate a Salt
-```typescript
-const salt = await generateSalt(16); // Generates a 16-byte salt
-```
-
-### Derive a Key from a Password
-```typescript
-const key = await deriveKey("myPlaintextPassword", salt);
-```
-
-### Encrypt a Message
-```typescript
-const { iv, ciphertext, authTag } = await encrypt("This is a secret message", key);
-// Store iv, ciphertext, and authTag securely
-```
-
-### Decrypt a Message
-```typescript
-const decryptedMessage = await decrypt({ iv, ciphertext, authTag }, key);
-console.log(decryptedMessage); // Outputs the original plaintext
-```
-
-### Simulate Quantum Key Distribution
-```typescript
-const secureKey = await QKD_Exchange();
-```
-
-### Integrate with HSM
-```typescript
-import { HSMProvider } from "lwecrypt/hsm";
-
-const hsm = new HSMProvider("pkcs11:module-path=/usr/lib/libsofthsm2.so");
-const key = await hsm.generateKey("aes-256");
-const encryptedData = await encrypt("Sensitive data", key);
-```
-
----
-
-## 🌐 **Enterprise Deployment**
-
-### **Key Management**
-- Use **KMIP** or integrate with **HashiCorp Vault**, **AWS KMS**, or **Azure Key Vault** for distributed key management.
-- Configure **key rotation policies** and **lifecycle management** to meet compliance requirements.
-
-### **Multi-Tenancy**
-- Isolate keys and encryption policies for different tenants using tenant-specific namespaces.
-- Ensure tenant data is encrypted with tenant-specific keys.
-
-### **Compliance**
-- Enable **audit logging** to track cryptographic operations.
-- Configure the library to comply with **GDPR**, **HIPAA**, **PCI-DSS**, and **FIPS 140-2**.
-
----
-
-## 📚 **Documentation**
-
-- **[API Documentation](https://lwecrypt.dev/api)**: Detailed documentation for all functions and modules.
-- **[Enterprise Deployment Guide](https://lwecrypt.dev/enterprise)**: Step-by-step guide for deploying `lwecrypt` in enterprise environments.
-- **[Developer Quick Start](https://lwecrypt.dev/quick-start)**: Get started with `lwecrypt` in minutes.
-
----
-
-## 🛡️ **Security Best Practices**
-
-1. **Use HSMs for Key Storage:**
-  - Always store encryption keys in an HSM or secure key management system.
-
-2. **Enable Audit Logging:**
-  - Log all cryptographic operations to meet compliance and security requirements.
-
-3. **Rotate Keys Regularly:**
-  - Implement automated key rotation policies to minimize the impact of key compromise.
-
-4. **Use Post-Quantum Cryptography:**
-  - Enable post-quantum algorithms for future-proof encryption.
-
-5. **Secure Memory Handling:**
-  - Ensure sensitive data is wiped from memory immediately after use.
-
----
-
-## 📜 **License**
-
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
-
----
-
-## 🤝 **Contributing**
-
-We welcome contributions from the community! Please read our [Contributing Guidelines](CONTRIBUTING.md) to get started.
-<!-- ---
-
-## 📞 **Support**
-
-For enterprise support, contact us at [support@lwecrypt.dev](mailto:support@lwecrypt.dev).
-
---- -->
-
-By leveraging `lwecrypt`, we can achieve robust, scalable, and compliant encryption solutions tailored to their needs. Whether you're securing sensitive data, managing keys, or preparing for quantum computing threats, `lwecrypt` has you covered.
-
----
+`npm ci --ignore-scripts`, then `npm run check`, `npm test` and `npm run build`. `test/vectors.json` holds the draft's 10 published test vectors.
