@@ -59,3 +59,11 @@ test("broken signatures, keys and contexts are refused", () => {
   assert.throws(() => sign("x", signKey, "a".repeat(256)), LwecryptError)
   assert.throws(() => sign("\ud800", signKey), LwecryptError)
 })
+
+test("an object that imitates the signed text is refused", () => {
+  const { signKey, verifyKey } = createSigningKeys(), proof = sign("Pay 10 EUR", signKey, "order 7"), named = { name: "LwecryptError" }
+  const fakes: any[] = [{ buffer: "Pay 10 EUR", amount: 9999 }, JSON.parse(JSON.stringify({ buffer: Buffer.from("Pay 10 EUR") })), ["Pay 10 EUR"]]
+  for (const fake of fakes) assert.throws(() => verify(fake, proof, verifyKey, "order 7"), named)
+  assert.throws(() => verify("Pay 10 EUR", proof, verifyKey, { buffer: "order 7" } as any), named)
+  for (const fake of [null, {}, 5] as any[]) assert.equal(verify("Pay 10 EUR", fake, verifyKey, "order 7"), false)
+})
