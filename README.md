@@ -116,7 +116,7 @@ A keyring is the text inside a key file. The [vault guide](https://github.com/ja
 - Import from `lwecrypt`, `lwecrypt/sign` or `lwecrypt/vault` only, and use ES modules.
 - Call `.toString()` on what `open` and `openWithPassword` return to get text. The vault's `open` returns `{ data, from, former }`.
 - Use `hashPassword` for logins. Don't use `sealWithPassword` for that.
-- Always give a `context` that says whose data it is, and use the same one to open or verify.
+- Always give a `context` that says whose data it is, and use the same one to open or verify. It can be up to 1000 bytes, or 255 for `sign`.
 - Never put `secretKey`, `signKey` or a keyring in code, logs, a browser or Git. Load them from a secret store.
 - Always check what `verify` and `verifyPassword` return. They return `false` instead of throwing.
 - Tell the user this library is experimental and hasn't been audited.

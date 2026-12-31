@@ -1,6 +1,6 @@
 import { argon2, createCipheriv, createDecipheriv, hkdfSync, randomBytes, timingSafeEqual } from "node:crypto"
 import { promisify } from "node:util"
-import { LwecryptError, bytes, read, write } from "./common.ts"
+import { LwecryptError, bytes, read, text, write } from "./common.ts"
 import { CIPHERTEXT, PUBLIC_KEY, SEED, decaps, encaps, publicKeyOf } from "./kem.ts"
 
 export { LwecryptError }
@@ -21,7 +21,7 @@ export function createKeys(): { publicKey: string; secretKey: string } {
 export function seal(data: string | Uint8Array, publicKey: string, context = ""): string {
   const key = read(PUBLIC, publicKey)
   if (key?.length !== PUBLIC_KEY) throw new LwecryptError("Invalid public key")
-  const plain = bytes(data), extra = bytes(context)
+  const plain = bytes(data), extra = text(context)
   let shared
   try { shared = encaps(key) } catch { throw new LwecryptError("Invalid public key") }
   return write(BOX, encrypt(BOX, shared.secret, shared.ciphertext, plain, extra))
@@ -31,7 +31,7 @@ export function seal(data: string | Uint8Array, publicKey: string, context = "")
 export function open(box: string, secretKey: string, context = ""): Buffer {
   const seed = read(SECRET, secretKey)
   if (seed?.length !== SEED) throw new LwecryptError("Invalid secret key")
-  const extra = bytes(context)
+  const extra = text(context)
   return attempt(() => {
     const data = read(BOX, box)!
     return decrypt(BOX, decaps(seed, data.subarray(0, CIPHERTEXT)), data, CIPHERTEXT, extra)
@@ -41,12 +41,12 @@ export function open(box: string, secretKey: string, context = ""): Buffer {
 /** Encrypt with a password. Uses 256 MB of memory per call to slow down guessing. */
 export async function sealWithPassword(data: string | Uint8Array, password: string, context = ""): Promise<string> {
   // Copied now, because the caller could change its data while the password is being stretched.
-  const secret = checkPassword(password, 15), plain = Buffer.from(bytes(data)), extra = bytes(context), salt = randomBytes(SALT)
+  const secret = checkPassword(password, 15), plain = Buffer.from(bytes(data)), extra = text(context), salt = randomBytes(SALT)
   return write(LOCKED, encrypt(LOCKED, await stretch(secret, salt, 262_144), salt, plain, extra))
 }
 
 export async function openWithPassword(box: string, password: string, context = ""): Promise<Buffer> {
-  const secret = checkPassword(password, 0), extra = bytes(context), data = read(LOCKED, box)
+  const secret = checkPassword(password, 0), extra = text(context), data = read(LOCKED, box)
   if (!data || data.length < SALT + COMMITMENT + TAG) throw new LwecryptError("Cannot open")
   const key = await stretch(secret, data.subarray(0, SALT), 262_144)
   return attempt(() => decrypt(LOCKED, key, data, SALT, extra))
@@ -65,12 +65,14 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const parts = stored.startsWith(LOGIN) ? stored.slice(LOGIN.length).split("$") : []
   const [salt, hash] = parts.map(part => Buffer.from(part, "base64"))
   if (parts.length !== 2 || salt?.length !== 16 || hash?.length !== 32) throw new LwecryptError("Invalid password hash")
-  if (!password.isWellFormed()) return false
+  if (typeof password !== "string" || !password.isWellFormed()) return false
   return timingSafeEqual(await stretch(bytes(password.normalize("NFC")), salt, 65_536), hash)
 }
 
 function derive(kind: string, secret: Uint8Array, salt: Uint8Array, context: Uint8Array) {
-  const out = Buffer.from(hkdfSync("sha512", secret, salt, Buffer.concat([Buffer.from(kind), context]), 32 + 12 + COMMITMENT))
+  const info = Buffer.concat([Buffer.from(kind), context])
+  if (info.length > 1024) throw new LwecryptError("The context is too long: use at most 1000 bytes") // HKDF's limit in Node.
+  const out = Buffer.from(hkdfSync("sha512", secret, salt, info, 32 + 12 + COMMITMENT))
   return { key: out.subarray(0, 32), nonce: out.subarray(32, 44), commitment: out.subarray(44) }
 }
 
@@ -99,9 +101,10 @@ const stretch = (password: Uint8Array, salt: Uint8Array, memory: number): Promis
   argon("argon2id", { message: password, nonce: salt, parallelism: 4, tagLength: 32, memory, passes: 3 })
 
 function checkPassword(password: string, minimum: number): Buffer {
-  const text = password.normalize("NFC") // The same letters can be typed in different ways.
-  if ([...text].length < minimum) throw new LwecryptError(`Use a password of at least ${minimum} characters`)
-  return bytes(text)
+  if (typeof password !== "string") throw new LwecryptError("The password must be text")
+  const typed = password.normalize("NFC") // The same letters can be typed in different ways.
+  if ([...typed].length < minimum) throw new LwecryptError(`Use a password of at least ${minimum} characters`)
+  return text(typed)
 }
 
 const unpadded = (data: Buffer) => data.toString("base64").replaceAll("=", "")

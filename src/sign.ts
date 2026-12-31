@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto"
-import { LwecryptError, bytes, read, write } from "./common.ts"
+import { LwecryptError, bytes, read, text, write } from "./common.ts"
 import { PUBLIC_KEY, SECRET_KEY, publicKeyOf, signWith, verifyWith } from "./signature.ts"
 
 export { LwecryptError }
@@ -33,7 +33,7 @@ function secret(signKey: string): Buffer {
 }
 
 function label(context: string): Buffer {
-  const data = bytes(context)
+  const data = text(context)
   if (data.length > 255) throw new LwecryptError("The context can hold at most 255 bytes")
   return data
 }

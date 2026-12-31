@@ -115,3 +115,22 @@ test("login passwords", async () => {
 test("text that can't be encoded is refused instead of silently changed", () => {
   assert.throws(() => seal("\ud800", createKeys().publicKey), LwecryptError)
 })
+
+test("objects that imitate text or bytes are refused", async () => {
+  const { publicKey, secretKey } = createKeys(), named = { name: "LwecryptError" }
+  const fakes: any[] = [{ buffer: "Hello" }, { buffer: { type: "Buffer", data: [1] } }, ["Hello"], 5, null, new Uint16Array(2)]
+  for (const fake of fakes) {
+    assert.throws(() => seal(fake, publicKey), named)
+    assert.throws(() => seal("Hello", publicKey, fake), named)
+    assert.throws(() => open(fake, secretKey), refused)
+    await assert.rejects(hashPassword(fake), named)
+    await assert.rejects(sealWithPassword("Hello", fake), named)
+  }
+  assert.equal(await verifyPassword({} as any, await hashPassword("password")), false)
+})
+
+test("the longest context works, and a longer one gives a clear error", () => {
+  const { publicKey, secretKey } = createKeys()
+  assert.equal(open(seal("Hello", publicKey, "c".repeat(1000)), secretKey, "c".repeat(1000)).toString(), "Hello")
+  assert.throws(() => seal("Hello", publicKey, "c".repeat(1100)), { name: "LwecryptError", message: /too long/ })
+})

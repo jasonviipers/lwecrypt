@@ -35,7 +35,7 @@ test("other data, another context or another key is refused", () => {
 })
 
 test("breaking only one of the two signatures is not enough", () => {
-  const one = createSigningKeys(), two = createSigningKeys(), raw = (key: string) => Buffer.from(key.slice(key.lastIndexOf("-", 12) + 1), "base64url")
+  const one = createSigningKeys(), two = createSigningKeys(), raw = (key: string) => Buffer.from(key.replace(/^lwe2-[a-z]+-/, ""), "base64url")
   const victim = raw(one.verifyKey), message = Buffer.from("x"), good = signWith(raw(one.signKey), message, none), bad = signWith(raw(two.signKey), message, none)
   assert.equal(verifyWith(victim, message, good, none), true)
   assert.equal(verifyWith(victim, message, Buffer.concat([good.subarray(0, 4627), bad.subarray(4627)]), none), false)
@@ -58,4 +58,12 @@ test("broken signatures, keys and contexts are refused", () => {
   assert.equal(verify("x", sign("x", signKey, "a".repeat(255)), verifyKey, "a".repeat(255)), true)
   assert.throws(() => sign("x", signKey, "a".repeat(256)), LwecryptError)
   assert.throws(() => sign("\ud800", signKey), LwecryptError)
+})
+
+test("an object that imitates the signed text is refused", () => {
+  const { signKey, verifyKey } = createSigningKeys(), proof = sign("Pay 10 EUR", signKey, "order 7"), named = { name: "LwecryptError" }
+  const fakes: any[] = [{ buffer: "Pay 10 EUR", amount: 9999 }, JSON.parse(JSON.stringify({ buffer: Buffer.from("Pay 10 EUR") })), ["Pay 10 EUR"]]
+  for (const fake of fakes) assert.throws(() => verify(fake, proof, verifyKey, "order 7"), named)
+  assert.throws(() => verify("Pay 10 EUR", proof, verifyKey, { buffer: "order 7" } as any), named)
+  for (const fake of [null, {}, 5] as any[]) assert.equal(verify("Pay 10 EUR", fake, verifyKey, "order 7"), false)
 })

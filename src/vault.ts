@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"
-import { LwecryptError, bytes, read, write } from "./common.ts"
+import { LwecryptError, bytes, read, text as encoded, write } from "./common.ts"
 import { createKeys, open, seal } from "./index.ts"
 import { publicKeyOf } from "./kem.ts"
 import { createSigningKeys, sign, verify, verifyKeyOf } from "./sign.ts"
@@ -140,8 +140,8 @@ const SIGNED = "lwecrypt/vault", PROOF = "lwe2-signature-"
 const statement = (context: string, data: Buffer) => Buffer.concat([createHash("sha512").update(context).digest(), data])
 
 function label(kind: string, about: string): string {
-  if (!about) throw new LwecryptError("Say whose data this is")
-  bytes(about) // Refuses broken text.
+  if (typeof about !== "string" || !about) throw new LwecryptError("Say whose data this is")
+  encoded(about) // Refuses broken text.
   return `vault/${kind}/${about}` // `kind` can't contain "/", so two labels never look the same.
 }
 

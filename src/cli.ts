@@ -13,7 +13,12 @@ lwecrypt keys <vault file> <new folder> [current folder] [--renew <part>] [--for
 try {
   const args = process.argv.slice(2), changes = { renew: [] as string[], forget: [] as string[] }
   for (const name of ["renew", "forget"] as const)
-    for (let at; (at = args.indexOf(`--${name}`)) >= 0;) changes[name].push(...args.splice(at, 2).slice(1))
+    for (let at; (at = args.indexOf(`--${name}`)) >= 0;) {
+      const [, value] = args.splice(at, 2)
+      if (!value || value.startsWith("-")) throw new Error(`Say what to ${name}: --${name} <name>`) // Ignoring it would leave a hacked part's keys in use.
+      changes[name].push(value)
+    }
+  if (args.some(arg => arg.startsWith("-"))) throw new Error(HELP)
   const [command, file, folder, current] = args
   if (!file || !(command === "table" && args.length === 2 || command === "keys" && folder && args.length <= 4)) throw new Error(HELP)
   const { vault } = await import(pathToFileURL(resolve(file)).href) as { vault?: ReturnType<typeof defineVault> }

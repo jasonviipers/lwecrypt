@@ -201,3 +201,20 @@ test("a hacked signup page still can't read medical records", () => {
   assert.match(demo.stdout, /The doctor opens it: +"Allergic to penicillin", signed by signup/)
   assert.match(demo.stdout, /The attacker fakes a lab result: "Not allergic to anything", signed by signup/)
 })
+
+test("an object can't be used to say whose data it is", () => {
+  const rings = vault.makeKeyrings(), signup = vault.use("signup", rings.get("signup"))
+  for (const fake of [{ buffer: "patient 1" }, ["patient 1"], 1] as any[]) assert.throws(() => signup.lock("medical", fake, "x"), { name: "LwecryptError" })
+})
+
+test("the command refuses --renew or --forget without a name", () => {
+  const folder = mkdtempSync(join(tmpdir(), "lwecrypt-test-")), one = join(folder, "one"), two = join(folder, "two")
+  const run = (...args: string[]) => spawnSync(process.execPath, ["src/cli.ts", "keys", "example/vault.ts", ...args], { encoding: "utf8" })
+  try {
+    assert.equal(run(one).status, 0)
+    for (const bad of [["--renew"], ["--forget"], ["--renew", "--forget", "x"], ["--renew=signup"], ["--other"]]) assert.equal(run(two, one, ...bad).status, 1, bad.join(" "))
+    assert.deepEqual(readdirSync(folder), ["one"])
+    assert.equal(run(two, one, "--renew", "signup").status, 0)
+    assert.notEqual(readFileSync(join(two, "signup.key"), "utf8"), readFileSync(join(one, "signup.key"), "utf8"))
+  } finally { rmSync(folder, { recursive: true }) }
+})
