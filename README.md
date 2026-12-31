@@ -12,7 +12,7 @@ It does **not** invent a cipher. In 2026, AI found a serious attack on HAWK, a y
 |---|---|---|
 | Key exchange | ML-KEM-1024 **and** P-384 | Unrelated maths problems: an attacker must break both |
 | Encryption | AES-256-GCM with a key commitment | A new key for every message |
-| Passwords | Argon2id, 256 MB per guess | Makes mass guessing expensive |
+| Passwords | Argon2id: 256 MB per guess for sealed messages, 64 MB for login passwords | Makes mass guessing expensive |
 | Code | Two small files, no dependencies | Less room for the coding mistakes AI is good at finding |
 
 The key exchange follows [draft-irtf-cfrg-concrete-hybrid-kems-04](https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-concrete-hybrid-kems-04). That's a draft, so it may change. The message format around it is lwecrypt's own.
@@ -20,6 +20,20 @@ The key exchange follows [draft-irtf-cfrg-concrete-hybrid-kems-04](https://datat
 ## Use
 
 Needs Node.js 26 or later. Bun doesn't work yet. Not published to npm: the old `lwecrypt` 0.3.0 there is different code, so don't use it.
+
+Build it and add it to your app:
+
+```sh
+git clone https://github.com/jasonviipers/lwecrypt.git
+cd lwecrypt
+npm ci --ignore-scripts
+npm run build
+npm pack
+cd ../your-app
+npm install ../lwecrypt/lwecrypt-2.0.0-alpha.0.tgz
+```
+
+Then:
 
 ```ts
 import { createKeys, seal, open, sealWithPassword, openWithPassword, hashPassword, verifyPassword } from "lwecrypt"

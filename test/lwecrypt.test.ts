@@ -88,6 +88,19 @@ test("password sealing opens only with the right password and context", async ()
   await assert.rejects(sealWithPassword("secret", "too short"), LwecryptError)
 })
 
+test("changing the data while it's being sealed doesn't change the box", async () => {
+  const data = Buffer.from("original"), sealing = sealWithPassword(data, PASSWORD)
+  data.fill(0)
+  assert.equal((await openWithPassword(await sealing, PASSWORD)).toString(), "original")
+})
+
+test("the same password typed on another keyboard opens the box", async () => {
+  const typed = "e\u0301".repeat(15), box = await sealWithPassword("secret", typed)
+  assert.equal((await openWithPassword(box, typed.normalize("NFC"))).toString(), "secret")
+  await assert.rejects(sealWithPassword("secret", "e\u0301".repeat(14)), LwecryptError) // 14 letters, 28 units
+  await assert.rejects(openWithPassword(box, "short"), refused)
+})
+
 test("login passwords", async () => {
   const stored = await hashPassword("caf\u00e9 au lait")
   assert.match(stored, /^\$argon2id\$v=19\$m=65536,t=3,p=4\$[\w+/]{22}\$[\w+/]{43}$/)

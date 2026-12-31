@@ -41,12 +41,13 @@ export function open(box: string, secretKey: string, context = ""): Buffer {
 
 /** Encrypt with a password. Uses 256 MB of memory per call to slow down guessing. */
 export async function sealWithPassword(data: string | Uint8Array, password: string, context = ""): Promise<string> {
-  const secret = checkPassword(password, 15), plain = bytes(data), extra = bytes(context), salt = randomBytes(SALT)
+  // Copied now, because the caller could change its data while the password is being stretched.
+  const secret = checkPassword(password, 15), plain = Buffer.from(bytes(data)), extra = bytes(context), salt = randomBytes(SALT)
   return write(LOCKED, encrypt(LOCKED, await stretch(secret, salt, 262_144), salt, plain, extra))
 }
 
 export async function openWithPassword(box: string, password: string, context = ""): Promise<Buffer> {
-  const secret = checkPassword(password, 15), extra = bytes(context), data = read(LOCKED, box)
+  const secret = checkPassword(password, 0), extra = bytes(context), data = read(LOCKED, box)
   if (!data || data.length < SALT + COMMITMENT + TAG) throw new LwecryptError("Cannot open")
   const key = await stretch(secret, data.subarray(0, SALT), 262_144)
   return attempt(() => decrypt(LOCKED, key, data, SALT, extra))
@@ -99,8 +100,9 @@ const stretch = (password: Uint8Array, salt: Uint8Array, memory: number): Promis
   argon("argon2id", { message: password, nonce: salt, parallelism: 4, tagLength: 32, memory, passes: 3 })
 
 function checkPassword(password: string, minimum: number): Buffer {
-  if ([...password].length < minimum) throw new LwecryptError(`Use a password of at least ${minimum} characters`)
-  return bytes(password.normalize("NFC"))
+  const text = password.normalize("NFC") // The same letters can be typed in different ways.
+  if ([...text].length < minimum) throw new LwecryptError(`Use a password of at least ${minimum} characters`)
+  return bytes(text)
 }
 
 function bytes(data: string | Uint8Array): Buffer {
